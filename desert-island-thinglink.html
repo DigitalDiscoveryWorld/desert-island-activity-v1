@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Desert Island — Risk & Benefit Explorer</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Source+Sans+3:wght@300;400;600&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --risk: #e84545;
+    --benefit: #2ecc71;
+    --sand: #e8c97a;
+    --ocean: #1a6fa8;
+    --sky: #87ceeb;
+    --dark: #1a1a2e;
+    --cream: #fdf6e3;
+  }
+
+  body {
+    font-family: 'Source Sans 3', sans-serif;
+    background: #0d1b2a;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-x: hidden;
+  }
+
+  header {
+    width: 100%;
+    padding: 18px 40px;
+    background: rgba(13,27,42,0.95);
+    border-bottom: 2px solid rgba(255,255,255,0.08);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .header-title {
+    font-family: 'Playfair Display', serif;
+    color: #fff;
+    font-size: 1.3rem;
+    letter-spacing: 0.02em;
+  }
+  .header-title span { color: var(--sand); }
+
+  .score-board {
+    display: flex;
+    gap: 16px;
+  }
+  .score-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 16px;
+    border-radius: 999px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+  }
+  .score-pill.risks { background: rgba(232,69,69,0.15); border: 1.5px solid var(--risk); color: #ff8a8a; }
+  .score-pill.benefits { background: rgba(46,204,113,0.15); border: 1.5px solid var(--benefit); color: #6effa5; }
+  .score-pill .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .score-pill.risks .dot { background: var(--risk); }
+  .score-pill.benefits .dot { background: var(--benefit); }
+
+  .activity-progress {
+    font-size: 0.8rem;
+    color: rgba(255,255,255,0.5);
+    text-align: right;
+  }
+  .progress-bar {
+    width: 150px;
+    height: 4px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 99px;
+    margin-top: 4px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--risk), var(--benefit));
+    border-radius: 99px;
+    transition: width 0.5s ease;
+    width: 0%;
+  }
+
+  /* ── SCENE ── */
+  .scene-wrapper {
+    width: 100%;
+    max-width: 1200px;
+    margin: 24px auto;
+    padding: 0 20px;
+  }
+
+  .scene-container {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16/9;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 40px 120px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.06);
+  }
+
+  /* Sky */
+  .scene-container { background: linear-gradient(180deg, #1a3a5c 0%, #2e6a9e 30%, #5ba3d0 55%, #87ceeb 70%); }
+
+  /* SVG scene fills entire container */
+  .scene-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Hotspots */
+  .hotspot {
+    position: absolute;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    cursor: pointer;
+    transform: translate(-50%, -50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s ease;
+    z-index: 10;
+  }
+  .hotspot:hover { transform: translate(-50%, -50%) scale(1.2); }
+  .hotspot.found { animation: none !important; }
+  .hotspot.found .pulse { display: none; }
+  .hotspot.found .inner { opacity: 1; }
+
+  .hotspot .pulse {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    animation: pulse-ring 2s ease-out infinite;
+  }
+  .hotspot.risk .pulse { border: 2px solid var(--risk); }
+  .hotspot.benefit .pulse { border: 2px solid var(--benefit); }
+
+  .hotspot .inner {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 700;
+    color: #fff;
+    position: relative;
+    z-index: 1;
+    opacity: 0.92;
+  }
+  .hotspot.risk .inner { background: var(--risk); box-shadow: 0 0 16px rgba(232,69,69,0.6); }
+  .hotspot.benefit .inner { background: var(--benefit); box-shadow: 0 0 16px rgba(46,204,113,0.6); }
+  .hotspot.found .inner { opacity: 0.5; filter: grayscale(0.4); }
+  .hotspot.found .inner::after {
+    content: '✓';
+    position: absolute;
+    font-size: 10px;
+    top: -4px;
+    right: -4px;
+    background: #fff;
+    color: #333;
+    border-radius: 50%;
+    width: 14px;
+    height: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 14px;
+    text-align: center;
+  }
+
+  @keyframes pulse-ring {
+    0% { transform: scale(0.8); opacity: 1; }
+    80% { transform: scale(1.8); opacity: 0; }
+    100% { transform: scale(1.8); opacity: 0; }
+  }
+
+  .hotspot .label {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 4px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .hotspot.risk .label { background: var(--risk); color: #fff; }
+  .hotspot.benefit .label { background: var(--benefit); color: #fff; }
+  .hotspot:hover .label { opacity: 1; }
+
+  /* Legend */
+  .legend {
+    display: flex;
+    gap: 28px;
+    justify-content: center;
+    margin: 0 0 20px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: rgba(255,255,255,0.7);
+    font-size: 0.85rem;
+    letter-spacing: 0.04em;
+  }
+  .legend-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+  }
+
+  /* ── MODAL ── */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 18, 30, 0.85);
+    backdrop-filter: blur(6px);
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+  .modal-overlay.active {
+    opacity: 1;
+    pointer-events: all;
+  }
+  .modal {
+    background: var(--cream);
+    border-radius: 20px;
+    width: min(520px, 92vw);
+    overflow: hidden;
+    box-shadow: 0 40px 100px rgba(0,0,0,0.5);
+    transform: scale(0.92) translateY(20px);
+    transition: transform 0.35s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  .modal-overlay.active .modal { transform: scale(1) translateY(0); }
+
+  .modal-header {
+    padding: 28px 32px 20px;
+    position: relative;
+  }
+  .modal-type-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 12px;
+  }
+  .modal.risk-modal .modal-type-badge { background: rgba(232,69,69,0.12); color: #c0392b; border: 1px solid rgba(232,69,69,0.3); }
+  .modal.benefit-modal .modal-type-badge { background: rgba(46,204,113,0.12); color: #1a8a4a; border: 1px solid rgba(46,204,113,0.3); }
+
+  .modal-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.7rem;
+    color: var(--dark);
+    line-height: 1.2;
+    margin-bottom: 6px;
+  }
+  .modal-subtitle {
+    font-size: 0.85rem;
+    color: #888;
+    font-style: italic;
+  }
+
+  .modal-close {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    background: rgba(0,0,0,0.07);
+    border: none;
+    border-radius: 50%;
+    width: 32px;
+    height: 32px;
+    cursor: pointer;
+    font-size: 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #555;
+    transition: background 0.2s;
+  }
+  .modal-close:hover { background: rgba(0,0,0,0.14); }
+
+  .modal-illustration {
+    font-size: 4.5rem;
+    text-align: center;
+    padding: 10px 0 14px;
+    line-height: 1;
+  }
+
+  .modal-body {
+    padding: 0 32px 28px;
+  }
+  .modal-desc {
+    font-size: 1rem;
+    line-height: 1.7;
+    color: #444;
+    margin-bottom: 18px;
+  }
+
+  .modal-curriculum-box {
+    border-radius: 12px;
+    padding: 14px 18px;
+    font-size: 0.88rem;
+    line-height: 1.6;
+  }
+  .modal.risk-modal .modal-curriculum-box { background: rgba(232,69,69,0.06); border-left: 3px solid var(--risk); color: #7a1e1e; }
+  .modal.benefit-modal .modal-curriculum-box { background: rgba(46,204,113,0.06); border-left: 3px solid var(--benefit); color: #1a4a30; }
+
+  .modal-curriculum-box strong { display: block; margin-bottom: 4px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.07em; opacity: 0.7; }
+
+  .modal-btn {
+    display: block;
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: 12px;
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 18px;
+    letter-spacing: 0.03em;
+    transition: opacity 0.2s, transform 0.1s;
+    color: #fff;
+  }
+  .modal-btn:hover { opacity: 0.9; transform: translateY(-1px); }
+  .modal.risk-modal .modal-btn { background: var(--risk); }
+  .modal.benefit-modal .modal-btn { background: var(--benefit); }
+
+  /* ── WIN SCREEN ── */
+  .win-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10,18,30,0.92);
+    backdrop-filter: blur(8px);
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.5s ease;
+  }
+  .win-overlay.active { opacity: 1; pointer-events: all; }
+  .win-card {
+    background: var(--cream);
+    border-radius: 24px;
+    padding: 52px 48px;
+    text-align: center;
+    max-width: 480px;
+    width: 92vw;
+    transform: scale(0.8);
+    transition: transform 0.5s cubic-bezier(0.34,1.56,0.64,1);
+  }
+  .win-overlay.active .win-card { transform: scale(1); }
+  .win-emoji { font-size: 5rem; display: block; margin-bottom: 16px; }
+  .win-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 2.2rem;
+    color: var(--dark);
+    margin-bottom: 10px;
+  }
+  .win-subtitle { color: #666; font-size: 1rem; line-height: 1.6; margin-bottom: 28px; }
+  .win-stats { display: flex; gap: 16px; justify-content: center; margin-bottom: 28px; }
+  .win-stat {
+    padding: 12px 24px;
+    border-radius: 12px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .win-stat.r { background: rgba(232,69,69,0.1); color: #c0392b; border: 1.5px solid rgba(232,69,69,0.2); }
+  .win-stat.b { background: rgba(46,204,113,0.1); color: #1a8a4a; border: 1.5px solid rgba(46,204,113,0.2); }
+  .win-btn {
+    background: var(--dark);
+    color: #fff;
+    border: none;
+    padding: 14px 36px;
+    border-radius: 12px;
+    font-family: 'Source Sans 3', sans-serif;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+    transition: background 0.2s;
+  }
+  .win-btn:hover { background: #2c3e70; }
+
+  /* Instruction bar */
+  .instruction-bar {
+    max-width: 1200px;
+    width: 100%;
+    padding: 0 20px 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: rgba(255,255,255,0.55);
+    font-size: 0.82rem;
+  }
+  .instruction-bar span { font-size: 1.1rem; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-title">🏝️ Desert Island — <span>Risk & Benefit Explorer</span></div>
+  <div class="score-board">
+    <div class="score-pill risks"><div class="dot"></div> Risks: <strong id="riskCount">0</strong>/5</div>
+    <div class="score-pill benefits"><div class="dot"></div> Benefits: <strong id="benefitCount">0</strong>/5</div>
+  </div>
+  <div class="activity-progress">
+    <div id="progressLabel">0 of 10 found</div>
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+  </div>
+</header>
+
+<div class="scene-wrapper">
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:var(--risk)"></div> Risk Hotspot</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--benefit)"></div> Benefit Hotspot</div>
+    <div class="legend-item" style="opacity:0.5">Click any pulsing marker to investigate</div>
+  </div>
+
+  <div class="scene-container" id="scene">
+
+    <!-- ═══════════════════════════════ SVG SCENE ═══════════════════════════════ -->
+    <svg class="scene-svg" viewBox="0 0 1600 900" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0d2137"/>
+          <stop offset="40%" stop-color="#1f5a8c"/>
+          <stop offset="70%" stop-color="#4a9cc7"/>
+          <stop offset="100%" stop-color="#87ceeb"/>
+        </linearGradient>
+        <linearGradient id="oceanGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#1a6fa8"/>
+          <stop offset="100%" stop-color="#0d3d5e"/>
+        </linearGradient>
+        <linearGradient id="sandGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#e8c97a"/>
+          <stop offset="100%" stop-color="#c9a84c"/>
+        </linearGradient>
+        <linearGradient id="hillGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#2d6a2d"/>
+          <stop offset="100%" stop-color="#1a3d1a"/>
+        </linearGradient>
+        <linearGradient id="cliffGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#7a6550"/>
+          <stop offset="100%" stop-color="#4a3a28"/>
+        </linearGradient>
+        <linearGradient id="stormGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#1a1a2e" stop-opacity="0.9"/>
+          <stop offset="100%" stop-color="#3a2a4e" stop-opacity="0.6"/>
+        </linearGradient>
+        <filter id="blur3" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="3"/>
+        </filter>
+        <filter id="blur8">
+          <feGaussianBlur stdDeviation="8"/>
+        </filter>
+        <radialGradient id="sunGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#fffde7" stop-opacity="0.9"/>
+          <stop offset="100%" stop-color="#ffcc00" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+
+      <!-- Sky -->
+      <rect width="1600" height="900" fill="url(#skyGrad)"/>
+
+      <!-- Sun -->
+      <circle cx="1150" cy="140" r="60" fill="url(#sunGlow)" opacity="0.5"/>
+      <circle cx="1150" cy="140" r="38" fill="#fff8c0" opacity="0.9"/>
+      <circle cx="1150" cy="140" r="28" fill="#ffe066"/>
+
+      <!-- Clouds (normal) -->
+      <ellipse cx="200" cy="100" rx="90" ry="35" fill="#fff" opacity="0.7"/>
+      <ellipse cx="260" cy="88" rx="65" ry="28" fill="#fff" opacity="0.8"/>
+      <ellipse cx="155" cy="95" rx="50" ry="22" fill="#fff" opacity="0.6"/>
+
+      <ellipse cx="750" cy="80" rx="70" ry="25" fill="#fff" opacity="0.65"/>
+      <ellipse cx="800" cy="68" rx="55" ry="22" fill="#fff" opacity="0.7"/>
+
+      <!-- Storm clouds (risk area top-right) -->
+      <ellipse cx="1350" cy="95" rx="130" ry="55" fill="url(#stormGrad)" opacity="0.95"/>
+      <ellipse cx="1430" cy="80" rx="100" ry="45" fill="#1a1a2e" opacity="0.85"/>
+      <ellipse cx="1270" cy="110" rx="110" ry="42" fill="#2d1f3d" opacity="0.9"/>
+      <ellipse cx="1380" cy="60" rx="80" ry="35" fill="#111" opacity="0.7"/>
+      <!-- Lightning bolt -->
+      <polyline points="1370,135 1355,165 1365,165 1348,195" stroke="#ffe866" stroke-width="3" fill="none" opacity="0.9"/>
+
+      <!-- Ocean / water background -->
+      <rect x="0" y="580" width="1600" height="320" fill="url(#oceanGrad)"/>
+      <!-- Ocean waves -->
+      <path d="M0 595 Q200 580 400 595 Q600 610 800 595 Q1000 580 1200 595 Q1400 610 1600 595 L1600 580 L0 580Z" fill="#2a85c0" opacity="0.6"/>
+      <path d="M0 615 Q250 600 500 615 Q750 630 1000 615 Q1250 600 1600 615 L1600 600 L0 600Z" fill="#1e78b4" opacity="0.4"/>
+      <!-- Ocean shimmer -->
+      <path d="M300 640 Q380 632 460 640" stroke="#a0d8f0" stroke-width="1.5" fill="none" opacity="0.4"/>
+      <path d="M900 660 Q1000 650 1100 660" stroke="#a0d8f0" stroke-width="1.5" fill="none" opacity="0.35"/>
+      <path d="M600 700 Q700 690 800 700" stroke="#a0d8f0" stroke-width="1" fill="none" opacity="0.3"/>
+
+      <!-- Shark fin (risk - in water) -->
+      <path d="M1260 620 L1280 592 L1310 622Z" fill="#4a4a5a" opacity="0.85"/>
+      <ellipse cx="1285" cy="623" rx="26" ry="6" fill="#3a3a4a" opacity="0.5"/>
+
+      <!-- ─── ISLAND BASE ─── -->
+      <!-- Main island sandy shape -->
+      <ellipse cx="780" cy="700" rx="680" ry="200" fill="url(#sandGrad)"/>
+      <!-- Sandy beach foreground -->
+      <path d="M100 750 Q400 700 780 720 Q1100 700 1480 750 L1600 900 L0 900Z" fill="#d4b84a"/>
+      <path d="M0 820 Q200 795 500 810 Q800 825 1100 810 Q1350 795 1600 820 L1600 900 L0 900Z" fill="#c9a830"/>
+
+      <!-- Rocky cliff (left side — risk) -->
+      <path d="M0 500 Q80 420 160 460 Q200 480 180 540 Q160 590 100 610 Q50 630 0 620Z" fill="url(#cliffGrad)"/>
+      <path d="M0 500 Q60 440 130 470 Q165 488 150 535 Q130 580 80 600 Q40 615 0 608Z" fill="#6a5540"/>
+      <!-- Cliff cracks -->
+      <line x1="70" y1="470" x2="85" y2="520" stroke="#3a2a18" stroke-width="2" opacity="0.5"/>
+      <line x1="110" y1="495" x2="100" y2="545" stroke="#3a2a18" stroke-width="1.5" opacity="0.4"/>
+      <!-- Cliff edge warning -->
+      <path d="M150 460 Q200 440 220 490 Q210 520 180 530" stroke="#a08060" stroke-width="2" fill="none"/>
+
+      <!-- Background hill / volcano -->
+      <path d="M550 300 Q700 150 850 300 Q900 400 880 500 L520 500Z" fill="url(#hillGrad)"/>
+      <path d="M680 160 Q700 140 720 160 Q730 200 700 210 Q670 200 680 160Z" fill="#4a2a1a" opacity="0.7"/>
+      <!-- Volcano steam -->
+      <ellipse cx="700" cy="135" rx="18" ry="8" fill="#ccc" opacity="0.4"/>
+      <ellipse cx="695" cy="118" rx="12" ry="6" fill="#ddd" opacity="0.3"/>
+
+      <!-- Jungle / dense forest area (left-center, risk - disease/mosquitoes) -->
+      <!-- Dark swampy undergrowth -->
+      <ellipse cx="350" cy="590" rx="180" ry="60" fill="#1a3a1a" opacity="0.7"/>
+      <!-- Trees -->
+      <rect x="235" y="480" width="16" height="120" fill="#4a3020" rx="4"/>
+      <ellipse cx="243" cy="470" rx="50" ry="42" fill="#1a5a1a"/>
+      <ellipse cx="220" cy="482" rx="38" ry="32" fill="#156015"/>
+      <ellipse cx="268" cy="475" rx="40" ry="35" fill="#1d6a1d"/>
+
+      <rect x="310" y="500" width="14" height="100" fill="#5a3828" rx="3"/>
+      <ellipse cx="317" cy="490" rx="45" ry="38" fill="#146014"/>
+      <ellipse cx="295" cy="498" rx="35" ry="30" fill="#106010"/>
+      <ellipse cx="340" cy="493" rx="42" ry="34" fill="#1a701a"/>
+
+      <rect x="395" y="510" width="13" height="90" fill="#4a3020" rx="3"/>
+      <ellipse cx="401" cy="500" rx="42" ry="36" fill="#155515"/>
+
+      <!-- Standing water / swamp puddle -->
+      <ellipse cx="350" cy="625" rx="90" ry="22" fill="#2a5a3a" opacity="0.6"/>
+      <ellipse cx="320" cy="630" rx="40" ry="10" fill="#1a4020" opacity="0.8"/>
+      <!-- Mosquito suggestion dots -->
+      <circle cx="370" cy="575" r="2" fill="#000" opacity="0.3"/>
+      <circle cx="360" cy="568" r="1.5" fill="#000" opacity="0.25"/>
+      <circle cx="380" cy="571" r="1.5" fill="#000" opacity="0.3"/>
+
+      <!-- Palm tree #1 (benefit - coconuts) center-right -->
+      <path d="M950 650 Q940 580 960 520 Q968 490 955 460" stroke="#7a5530" stroke-width="14" fill="none" stroke-linecap="round"/>
+      <!-- Coconuts -->
+      <circle cx="952" cy="466" r="10" fill="#8B4513"/>
+      <circle cx="940" cy="458" r="10" fill="#7a3a0a"/>
+      <!-- Fronds -->
+      <path d="M955 460 Q1010 420 1060 400" stroke="#2d8a2d" stroke-width="7" fill="none" stroke-linecap="round"/>
+      <path d="M955 460 Q990 390 1020 360" stroke="#2a7a2a" stroke-width="7" fill="none" stroke-linecap="round"/>
+      <path d="M955 460 Q960 400 950 360" stroke="#35903a" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <path d="M955 460 Q900 400 870 370" stroke="#2d852d" stroke-width="7" fill="none" stroke-linecap="round"/>
+      <path d="M955 460 Q920 420 890 420" stroke="#258025" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <!-- Frond leaflets -->
+      <path d="M970 430 Q1020 415 1055 402" stroke="#3da03d" stroke-width="3" fill="none"/>
+      <path d="M975 445 Q1010 420 1058 406" stroke="#3da03d" stroke-width="2.5" fill="none"/>
+
+      <!-- Palm tree #2 (tilted, beach-left) -->
+      <path d="M600 700 Q570 640 550 590 Q540 555 555 520" stroke="#8a6040" stroke-width="12" fill="none" stroke-linecap="round"/>
+      <circle cx="557" cy="526" r="8" fill="#8B4513"/>
+      <circle cx="548" cy="519" r="8" fill="#7a3a0a"/>
+      <path d="M555 520 Q600 480 640 465" stroke="#309030" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <path d="M555 520 Q565 465 570 435" stroke="#2a8a2a" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <path d="M555 520 Q510 475 490 455" stroke="#2d902d" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <path d="M555 520 Q525 480 510 480" stroke="#309030" stroke-width="5" fill="none" stroke-linecap="round"/>
+
+      <!-- Waterfall / fresh stream (benefit) - right of volcano -->
+      <path d="M870 380 Q875 430 880 480 Q885 520 882 560" stroke="#a0d0f0" stroke-width="8" fill="none" stroke-linecap="round" opacity="0.8"/>
+      <path d="M875 385 Q878 435 883 485 Q887 525 884 562" stroke="#c0e8ff" stroke-width="3" fill="none" opacity="0.5"/>
+      <!-- Pool at base -->
+      <ellipse cx="882" cy="570" rx="45" ry="18" fill="#5ab8e8" opacity="0.7"/>
+      <ellipse cx="882" cy="570" rx="30" ry="10" fill="#7acff0" opacity="0.6"/>
+      <!-- Waterfall spray -->
+      <path d="M860 380 Q880 370 900 380" stroke="#c0e8ff" stroke-width="5" fill="none" opacity="0.6"/>
+
+      <!-- Cave / shelter (benefit) - base of cliff left -->
+      <path d="M45 590 Q90 560 140 572 Q160 580 155 610 Q148 640 100 648 Q60 650 42 635Z" fill="#2a1f14"/>
+      <path d="M55 595 Q95 568 138 578 Q155 586 150 612 Q143 638 100 644 Q63 646 48 632Z" fill="#1a100a"/>
+      <!-- Cave entrance glow -->
+      <ellipse cx="100" cy="610" rx="45" ry="28" fill="#3a2510" opacity="0.7"/>
+      <!-- Rocks around cave -->
+      <ellipse cx="155" cy="650" rx="20" ry="10" fill="#7a6550"/>
+      <ellipse cx="40" cy="648" rx="15" ry="8" fill="#6a5540"/>
+
+      <!-- Fruit bushes / berry bushes (benefit) - center beach -->
+      <ellipse cx="750" cy="680" rx="55" ry="30" fill="#1a5a1a"/>
+      <ellipse cx="715" cy="675" rx="40" ry="26" fill="#156015"/>
+      <ellipse cx="780" cy="672" rx="42" ry="27" fill="#1d6a1d"/>
+      <!-- Berries/fruit -->
+      <circle cx="730" cy="665" r="5" fill="#e74c3c"/>
+      <circle cx="748" cy="660" r="5" fill="#e74c3c"/>
+      <circle cx="765" cy="663" r="4" fill="#c0392b"/>
+      <circle cx="775" cy="658" r="5" fill="#e74c3c"/>
+      <circle cx="718" cy="670" r="4" fill="#e91e63"/>
+      <circle cx="758" cy="655" r="4.5" fill="#f44336"/>
+
+      <!-- Dead/fallen tree (risk) -->
+      <path d="M1100 680 Q1150 665 1230 650 Q1280 645 1320 640" stroke="#8B6040" stroke-width="18" fill="none" stroke-linecap="round" opacity="0.85"/>
+      <path d="M1100 680 Q1105 665 1095 650" stroke="#8B6040" stroke-width="10" fill="none" stroke-linecap="round" opacity="0.7"/>
+      <!-- Dead branches -->
+      <line x1="1180" y1="658" x2="1195" y2="635" stroke="#7a5030" stroke-width="8" stroke-linecap="round" opacity="0.8"/>
+      <line x1="1230" y1="650" x2="1250" y2="622" stroke="#7a5030" stroke-width="7" stroke-linecap="round" opacity="0.75"/>
+      <line x1="1195" y1="655" x2="1185" y2="628" stroke="#6a4020" stroke-width="5" stroke-linecap="round" opacity="0.7"/>
+      <!-- Rotten log texture -->
+      <path d="M1100 680 Q1150 685 1200 678 Q1260 670 1320 662" stroke="#6a4020" stroke-width="5" fill="none" opacity="0.4"/>
+
+      <!-- Sand ripples / texture -->
+      <path d="M200 780 Q400 770 600 778 Q800 786 1000 778 Q1200 770 1400 780" stroke="#c0961e" stroke-width="1.5" fill="none" opacity="0.5"/>
+      <path d="M300 810 Q500 800 700 808 Q900 816 1100 806 Q1300 796 1500 808" stroke="#b88c1a" stroke-width="1" fill="none" opacity="0.4"/>
+      <!-- Seashells on beach -->
+      <ellipse cx="480" cy="795" rx="10" ry="5" fill="#f0e0c0" opacity="0.8" transform="rotate(-20,480,795)"/>
+      <ellipse cx="1050" cy="810" rx="8" ry="4" fill="#eedad5" opacity="0.7" transform="rotate(15,1050,810)"/>
+      <!-- Driftwood -->
+      <path d="M830 790 Q860 785 900 790" stroke="#c0a060" stroke-width="6" fill="none" stroke-linecap="round" opacity="0.7"/>
+
+      <!-- Reef / rocks in water (risk - riptide) -->
+      <ellipse cx="450" cy="608" rx="38" ry="12" fill="#4a3a28" opacity="0.8"/>
+      <ellipse cx="470" cy="603" rx="22" ry="8" fill="#6a5040" opacity="0.7"/>
+      <ellipse cx="435" cy="610" rx="18" ry="6" fill="#5a4030" opacity="0.75"/>
+      <!-- Water swirl around rocks (riptide) -->
+      <path d="M390 612 Q420 598 455 610 Q490 622 520 608" stroke="#3090c0" stroke-width="2" fill="none" opacity="0.7"/>
+      <path d="M395 620 Q425 606 458 618 Q492 630 518 616" stroke="#40a8d8" stroke-width="1.5" fill="none" opacity="0.5"/>
+
+      <!-- High ground lookout point (benefit) - volcano peak plateau -->
+      <path d="M670 215 Q700 195 730 215 Q740 225 720 235 Q700 240 680 233Z" fill="#3a6a1a"/>
+      <!-- Signal fire smoke -->
+      <line x1="700" y1="210" x2="698" y2="185" stroke="#888" stroke-width="3" opacity="0.5"/>
+      <ellipse cx="697" cy="180" rx="8" ry="5" fill="#aaa" opacity="0.35"/>
+      <!-- Flag/signal suggestion -->
+      <line x1="700" y1="215" x2="700" y2="195" stroke="#c0392b" stroke-width="2.5"/>
+      <path d="M700 195 L720 202 L700 209Z" fill="#e74c3c" opacity="0.8"/>
+
+      <!-- Foreground sand shadow for depth -->
+      <path d="M0 880 Q400 860 800 870 Q1200 880 1600 860 L1600 900 L0 900Z" fill="#b8901a" opacity="0.5"/>
+    </svg>
+    <!-- ═══════════════════════════════ END SVG ═══════════════════════════════ -->
+
+    <!-- ═══════════════════════ HOTSPOTS ═══════════════════════ -->
+
+    <!-- RISKS -->
+    <div class="hotspot risk" style="left:10%; top:66%"
+      data-type="risk" data-id="0"
+      onclick="openModal(0)">
+      <div class="pulse"></div>
+      <div class="inner">⚠</div>
+      <div class="label">Risk!</div>
+    </div>
+
+    <div class="hotspot risk" style="left:27%; top:67%"
+      data-type="risk" data-id="1"
+      onclick="openModal(1)">
+      <div class="pulse"></div>
+      <div class="inner">⚠</div>
+      <div class="label">Risk!</div>
+    </div>
+
+    <div class="hotspot risk" style="left:79%; top:74%"
+      data-type="risk" data-id="2"
+      onclick="openModal(2)">
+      <div class="pulse"></div>
+      <div class="inner">⚠</div>
+      <div class="label">Risk!</div>
+    </div>
+
+    <div class="hotspot risk" style="left:83%; top:67%"
+      data-type="risk" data-id="3"
+      onclick="openModal(3)">
+      <div class="pulse"></div>
+      <div class="inner">⚠</div>
+      <div class="label">Risk!</div>
+    </div>
+
+    <div class="hotspot risk" style="left:86%; top:12%"
+      data-type="risk" data-id="4"
+      onclick="openModal(4)">
+      <div class="pulse"></div>
+      <div class="inner">⚠</div>
+      <div class="label">Risk!</div>
+    </div>
+
+    <!-- BENEFITS -->
+    <div class="hotspot benefit" style="left:59%; top:54%"
+      data-type="benefit" data-id="5"
+      onclick="openModal(5)">
+      <div class="pulse"></div>
+      <div class="inner">★</div>
+      <div class="label">Benefit!</div>
+    </div>
+
+    <div class="hotspot benefit" style="left:56%; top:77%"
+      data-type="benefit" data-id="6"
+      onclick="openModal(6)">
+      <div class="pulse"></div>
+      <div class="inner">★</div>
+      <div class="label">Benefit!</div>
+    </div>
+
+    <div class="hotspot benefit" style="left:55%; top:66%"
+      data-type="benefit" data-id="7"
+      onclick="openModal(7)">
+      <div class="pulse"></div>
+      <div class="inner">★</div>
+      <div class="label">Benefit!</div>
+    </div>
+
+    <div class="hotspot benefit" style="left:5%; top:69%"
+      data-type="benefit" data-id="8"
+      onclick="openModal(8)">
+      <div class="pulse"></div>
+      <div class="inner">★</div>
+      <div class="label">Benefit!</div>
+    </div>
+
+    <div class="hotspot benefit" style="left:44%; top:25%"
+      data-type="benefit" data-id="9"
+      onclick="openModal(9)">
+      <div class="pulse"></div>
+      <div class="inner">★</div>
+      <div class="label">Benefit!</div>
+    </div>
+
+  </div><!-- /scene-container -->
+
+  <div class="instruction-bar">
+    <span>🔍</span> Click on the <strong style="color:#ff8a8a">red ⚠ markers</strong> to identify hazards, and <strong style="color:#6effa5">green ★ markers</strong> to discover survival advantages. Find all 10 to complete the activity!
+  </div>
+</div><!-- /scene-wrapper -->
+
+
+<!-- ═══════════════════════════════════════════════════════ MODAL ═══════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+  <div class="modal" id="modal">
+    <div class="modal-header">
+      <div class="modal-type-badge" id="modalBadge">RISK</div>
+      <div class="modal-illustration" id="modalEmoji">⚠️</div>
+      <h2 class="modal-title" id="modalTitle">Title</h2>
+      <p class="modal-subtitle" id="modalSubtitle">Location on island</p>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="modal-desc" id="modalDesc">Description</p>
+      <div class="modal-curriculum-box" id="modalCurriculum">
+        <strong>🎓 Curriculum Connection</strong>
+        <span id="modalCurrText"></span>
+      </div>
+      <button class="modal-btn" id="modalBtn" onclick="markFound()">Mark as Found ✓</button>
+    </div>
+  </div>
+</div>
+
+<!-- WIN SCREEN -->
+<div class="win-overlay" id="winOverlay">
+  <div class="win-card">
+    <span class="win-emoji">🏆</span>
+    <h2 class="win-title">Island Expert!</h2>
+    <p class="win-subtitle">You've successfully identified all risks and benefits on the desert island. You're ready to survive — and thrive!</p>
+    <div class="win-stats">
+      <div class="win-stat r">⚠ 5 Risks Found</div>
+      <div class="win-stat b">★ 5 Benefits Found</div>
+    </div>
+    <button class="win-btn" onclick="resetActivity()">🔄 Try Again</button>
+  </div>
+</div>
+
+
+<script>
+  const DATA = [
+    // ── RISKS ──
+    {
+      type: 'risk',
+      title: 'Unstable Cliff Edge',
+      subtitle: 'Western shoreline',
+      emoji: '🪨',
+      desc: 'The rocky cliffs on the western side of the island are severely eroded by waves. The ground near the edge is loose and unpredictable — one wrong step could mean a fatal fall onto the rocks below or into the churning sea.',
+      curriculum: 'Links to Geography (coastal erosion, geomorphology) and PSHE (risk assessment, personal safety). Students can discuss how to identify unstable ground and why staying a safe distance from cliff edges is critical.'
+    },
+    {
+      type: 'risk',
+      title: 'Disease-Ridden Swamp',
+      subtitle: 'Dense jungle interior',
+      emoji: '🦟',
+      desc: 'The dark, still water and dense vegetation in the jungle interior create the perfect breeding ground for mosquitoes carrying malaria and dengue fever. Coming into contact with the stagnant water also risks bacterial infections such as leptospirosis.',
+      curriculum: 'Connects to Biology (disease vectors, ecosystems) and Geography (tropical biomes). Discuss how environment shapes disease risk and how travellers protect themselves in tropical regions.'
+    },
+    {
+      type: 'risk',
+      title: 'Unstable Dead Tree',
+      subtitle: 'Eastern beach zone',
+      emoji: '🪵',
+      desc: 'This large dead tree has a severely compromised root system due to rot. Strong wind or even the weight of a person leaning against it could cause it to topple. Falling branches are an additional hazard in the surrounding area.',
+      curriculum: 'Links to Biology (decomposition, plant biology) and PSHE (hazard identification). Students can explore why dead trees are structurally dangerous and how to spot signs of rot in the wild.'
+    },
+    {
+      type: 'risk',
+      title: 'Riptide & Submerged Reef',
+      subtitle: 'Shallow northern waters',
+      emoji: '🌊',
+      desc: 'The rocky reef just below the surface creates dangerous riptides that can drag swimmers offshore rapidly. The coral and jagged rocks beneath also cause serious lacerations. Even experienced swimmers have drowned in riptide conditions.',
+      curriculum: 'Connects to Geography (oceanography, tidal forces) and PSHE (water safety). Discuss how to identify riptides, and the correct survival technique (swim parallel to shore rather than against the current).'
+    },
+    {
+      type: 'risk',
+      title: 'Severe Tropical Storm',
+      subtitle: 'Approaching from the east',
+      emoji: '⛈️',
+      desc: 'Dark cumulonimbus storm clouds approaching from the east indicate a severe tropical storm — possibly a cyclone. High winds, lightning strikes, flash flooding, and storm surges can all prove lethal without adequate shelter and preparation.',
+      curriculum: 'Links to Geography (weather systems, climate) and Science (meteorology). Students can examine how to read weather warning signs in nature and what preparation strategies minimise risk during extreme weather.'
+    },
+
+    // ── BENEFITS ──
+    {
+      type: 'benefit',
+      title: 'Fresh Water Waterfall',
+      subtitle: 'Eastern volcanic slope',
+      emoji: '💧',
+      desc: 'A natural spring feeds this cascading waterfall from the volcanic rock above, creating a small freshwater pool at its base. This is an essential source of safe drinking water — the most critical survival priority on any island.',
+      curriculum: 'Connects to Geography (water cycle, freshwater systems) and Science (filtration, water safety). Discuss the "Rule of Three" in survival — you can survive 3 minutes without air, 3 days without water, 3 weeks without food.'
+    },
+    {
+      type: 'benefit',
+      title: 'Wild Berry Bushes',
+      subtitle: 'Central beach clearing',
+      emoji: '🍒',
+      desc: 'These fruit-bearing bushes provide an immediately accessible food source rich in vitamins and sugars. On a survival island, caloric energy is vital for warmth, movement, and clear thinking. Berries can also supplement signalling dyes.',
+      curriculum: 'Links to Biology (plant reproduction, foraging) and PSHE (nutrition). Students can explore how to identify edible vs. poisonous plants and why food gathering is a critical survival skill.'
+    },
+    {
+      type: 'benefit',
+      title: 'Coconut Palm Tree',
+      subtitle: 'Central beach',
+      emoji: '🥥',
+      desc: 'Coconut palms are a survivor\'s best friend. The fruit provides calorie-dense meat and electrolyte-rich coconut water. The husks can be used for fire-starting, the shells as bowls, and the fronds for shelter construction.',
+      curriculum: 'Connects to Biology (plant uses, adaptation) and Geography (tropical ecosystems). Discuss how indigenous island communities have historically depended on coconut palms for food, water, tools, and shelter.'
+    },
+    {
+      type: 'benefit',
+      title: 'Natural Rock Cave',
+      subtitle: 'Base of western cliffs',
+      emoji: '🏕️',
+      desc: 'This deep cave provides immediate shelter from rain, wind, and the brutal tropical sun. Maintaining body temperature is essential for survival — exposure kills faster than starvation. The cave also provides a defensible, concealed base of operations.',
+      curriculum: 'Links to Geography (rock formations, geology) and PSHE (shelter as a survival priority). Explore Maslow\'s Hierarchy of Needs and how shelter fulfils a fundamental physiological need for safety.'
+    },
+    {
+      type: 'benefit',
+      title: 'Volcanic High Ground',
+      subtitle: 'Island summit plateau',
+      emoji: '🔭',
+      desc: 'The elevated position atop the volcanic peak offers a 360° view of the ocean — ideal for spotting passing ships or aircraft. High ground also catches reliable wind for a signal fire, and the smoke plume can be seen for many kilometres.',
+      curriculum: 'Connects to Geography (terrain, strategic mapping) and Science (light, optics, smoke signals). Discuss how rescue signalling works and why early human settlements always favoured high ground for security and visibility.'
+    }
+  ];
+
+  let found = new Set();
+  let currentId = null;
+
+  function openModal(id) {
+    const d = DATA[id];
+    currentId = id;
+    const isRisk = d.type === 'risk';
+    const modal = document.getElementById('modal');
+    modal.className = 'modal ' + (isRisk ? 'risk-modal' : 'benefit-modal');
+    document.getElementById('modalBadge').textContent = isRisk ? '⚠ RISK' : '★ BENEFIT';
+    document.getElementById('modalEmoji').textContent = d.emoji;
+    document.getElementById('modalTitle').textContent = d.title;
+    document.getElementById('modalSubtitle').textContent = '📍 ' + d.subtitle;
+    document.getElementById('modalDesc').textContent = d.desc;
+    document.getElementById('modalCurrText').textContent = d.curriculum;
+    const btn = document.getElementById('modalBtn');
+    btn.textContent = found.has(id) ? 'Already Found ✓' : (isRisk ? 'Mark Risk as Found ✓' : 'Mark Benefit as Found ✓');
+    btn.disabled = found.has(id);
+    btn.style.opacity = found.has(id) ? '0.5' : '1';
+    document.getElementById('modalOverlay').classList.add('active');
+  }
+
+  function closeModal(e) {
+    if (e && e.target !== document.getElementById('modalOverlay')) return;
+    document.getElementById('modalOverlay').classList.remove('active');
+  }
+
+  function markFound() {
+    if (currentId === null || found.has(currentId)) return;
+    found.add(currentId);
+    const hs = document.querySelector(`.hotspot[data-id="${currentId}"]`);
+    if (hs) hs.classList.add('found');
+    updateScore();
+    document.getElementById('modalOverlay').classList.remove('active');
+    if (found.size === 10) setTimeout(() => document.getElementById('winOverlay').classList.add('active'), 400);
+  }
+
+  function updateScore() {
+    let risks = 0, benefits = 0;
+    found.forEach(id => { DATA[id].type === 'risk' ? risks++ : benefits++; });
+    document.getElementById('riskCount').textContent = risks;
+    document.getElementById('benefitCount').textContent = benefits;
+    document.getElementById('progressLabel').textContent = found.size + ' of 10 found';
+    document.getElementById('progressFill').style.width = (found.size * 10) + '%';
+  }
+
+  function resetActivity() {
+    found.clear();
+    currentId = null;
+    document.querySelectorAll('.hotspot').forEach(h => h.classList.remove('found'));
+    updateScore();
+    document.getElementById('winOverlay').classList.remove('active');
+  }
+
+  // Close modal on Escape
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('modalOverlay').classList.remove('active'); });
+</script>
+</body>
+</html>
